@@ -1,0 +1,21 @@
+
+
+\newcounter{TUBlnThSxTnNnFvFrstGregCalDtDayNum}
+\newcounter{TUBlnThSxTnNnFvGregCalDtDiffInD}
+
+\newcommand{\TUBlnThSxTnNnFvGregCalDtDiffInD}[2]
+{
+%https://tex.stackexchange.com/questions/14518/difference-between-two-dates
+  \setsepchar{.}
+  \readlist*\dateItems{#1}
+  \setmydatenumber{TUBlnThSxTnNnFvFrstGregCalDtDayNum}
+    {\dateItems[3]}{\dateItems[2]}{\dateItems[1]}
+  \readlist*\dateItems{#2}
+  \setmydatenumber{TUBlnThSxTnNnFvGregCalDtDiffInD}
+    {\dateItems[3]}{\dateItems[2]}{\dateItems[1]}
+  \addtocounter{TUBlnThSxTnNnFvGregCalDtDiffInD}
+    {-\theTUBlnThSxTnNnFvFrstGregCalDtDayNum}
+
+  \TUBlnThSiTenNiFiLog{TUBlnThSxTnNnFvGregCalDtDiffInD--diff=
+    \theTUBlnThSxTnNnFvGregCalDtDiffInD days}
+}

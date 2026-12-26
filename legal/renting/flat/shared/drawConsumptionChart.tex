@@ -1,0 +1,252 @@
+%%@author Stefan Gebauer(TU Berlin matriculation number 361095)
+
+%%Include this function neeeds file before "begin{document}":
+%%\usepackage{pgfplots}
+%%\usepgfplotslibrary{dateplot}%%For English date format in chart
+%%\pgfplotsset{compat=1.18}
+
+
+\makeatletter
+
+%%Creates variable from #1 with date in English format derived from date in
+%%  German format
+\newcommand\GerDtFmtToEngDtFmt[2]
+{
+  \setsepchar{.}
+  \readlist*\dateItems{#2}
+
+  %%According to Google AI: must use "edef" because expands immediately.
+  %%With "def" 2 calls have the same result even with different input.
+  \edef\dtInEngFmt{\dateItems[3]-\dateItems[2]-\dateItems[1]}
+  \TUBlnThSiTenNiFiLog{GerDtFmtToEngDtFmt--Setting\ '#1'\ to\ \dtInEngFmt}
+
+  %%Google AI suggestion:
+  \expandafter\gdef\csname myvar@#1\expandafter\endcsname\expandafter{\dtInEngFmt}
+
+%  \TUBlnThSiTenNiFiLog{'#1': \#1}
+}
+
+\newcommand{\getValViaNameUse}[1]{
+  \@nameuse{myvar@#1}%
+}
+\makeatother
+
+%%@brief Dynamically creates chart with steady vertical line.
+%%@param 1 start date in YYYY-MM-DD format
+%%@param 2 end date in YYYY-MM-DD format
+%%@param 3 file path of counter value and timestamp(date, time of day)
+%%  This file may contain (La)Tex comment style(Start with "%") lines.
+%%  Expected format of line:
+%%   -counter value, may be with floating point notation
+%%   -"-"
+%%   -date in "DD.MM.YYYY" format
+%%   -" "
+%%   -time of day in "HH:MM" format
+%%   -newline character
+%%@param 4 counter values unit. One may use "$m^3$" for cubic meter.
+%%@param 5 consumption(water, electricity, gas [,..]) type
+
+%%https://www.google.com/search?q=dynamically+create+chart+in+Latex&client=firefox-b-d&hs=vuqB&sca_esv=a4206e93fab80bb8&sxsrf=AKL5yDi22S5jvoBYgOjh28PNTLPxIhoEYA%3A1797319934367&udm=50&fbs=ACAhTvx0CAPB6TRWsNnItqaR7Zg8Xd2Ksf0a2MFLySnnxd_WlapqCDG8B3Fe4SzW52WwiJTfkaFdOIFsW4mhN1bsV1IP2rqRg6bUGT2IvsjSsuMY_SvCFcN2ZynHXQZmbZSYR8z9RyLkUWdr-3vLS3QVe28Jq2xQUD56cMDyHZ_ZzVRK0oBUyfCoL8ENe2R9BHu4cAPN1b6k&aep=1&ntc=1&cs=0&sa=X&ved=2ahUKEwiw5fDB8tSYAxWJSvEDHe0DOYoQ2J8OegQIExAD&atvm=2&biw=1105&bih=1140&dpr=0.8&mstk=AUtExfDF2qR-omsHY4nR-QqD0vg57Il0ZIoZ9xRq1uRBJwa-cniiV3YUalPb0OybYpThBcyICpIrbbVgDIDaI9kxqRyoeR4FV8w_V-9uNfdynPyoGqaR3p_pyveDxGoFCQURLjqrQsRIZp7NMb4SEBwb-Poo4AjDk9UivZJI53o0fwqViDL4imhrLvgVvGZPpKvA76Edez1N7J056DsleRjWMVErjS-PrwSGOjlHFDGWHJ2bZSqd_o4jAfy-PA&csuir=1&mtid=Au0ga-OuKq7Pxc8P1sySmQc :
+\newcommand\TUBlnThSxTnNnFvDrawConsumptionChart[5]
+{
+  %%Dates for pgfplots as "xmin", "xmax" only work with "\newcommand" inside
+  %%"tikzpicture", not with "\def".
+  \newcommand{\minXdate}{#1}
+  \newcommand{\maxXdate}{#2}
+
+  %%Use "\edef" rather than newcommand because with more than 1 call to
+  %% this function the command is already defined and needs to be
+  %% redefined via newcommand or else.
+  \edef\cnterValsFlPth{#3}
+  \edef\cnterValUnit{#4}
+  \edef\consumptionTyp{#5}
+
+%%From https://www.google.com/search?q=file+content+to+Latex+readlist+with+setsepchar+as+end+of+line+character[...] / https://share.google/aimode/aW8L3CyVZzu1yi1vb :
+  \begingroup
+  \endlinechar=`\^^J% Set end-of-line character to ^^J (ASCII 10)
+  \catcode`\^^J=12% Make ^^J a normal character so it survives intact
+  \CatchFileDef{\fileContent}{\cnterValsFlPth}{}% Read file into \fileContent
+  \setsepchar{^^J/-}% Set listofitems separator to ^^J
+  %\setsepchar{\endlinechar}
+  \ignoreemptyitems
+  \greadlist*\cntrValAndDtAndTmOfDayList{\fileContent}% Globally parse into list macro (#2)
+  \endgroup
+
+  \TUBlnThSiTenNiFiLog{Number of counter value and date \& time list items in file
+    `\cnterValsFlPth`:\cntrValAndDtAndTmOfDayListlen}
+
+  \FPset\maxAvgConsumptionUnitPerD{0.0}
+
+  \foreachitem \currCntrValAndTmStmpLne \in \cntrValAndDtAndTmOfDayList
+  {
+    \TUBlnThSiTenNiFiLog{current(\currCntrValAndTmStmpLnecnt\ of \cntrValAndDtAndTmOfDayListlen) counter value and date \& time list ele:
+     \cntrValAndDtAndTmOfDayList[\currCntrValAndTmStmpLnecnt]}
+  
+    \setsepchar{-}
+    \edef\currCntrValAndTmStmpLneCache{\currCntrValAndTmStmpLne}
+    \readlist\currCntrValAndTmStmpLneLst{\currCntrValAndTmStmpLneCache}
+  
+    \itemtomacro\currCntrValAndTmStmpLneLst[1]\currCntrVal
+    \itemtomacro\currCntrValAndTmStmpLneLst[2]\currDtAndTm
+  
+    \TUBlnThSiTenNiFiLog{currDtAndTm: `\currDtAndTm`}
+    \StrBefore{\currDtAndTm}{ }[%\firstword
+      \currDt]
+  
+    \ifthenelse{\currCntrValAndTmStmpLnecnt > 1}%%If this is not the first item
+    {
+    %%current counter value >= previous
+      \ifthenelse{\fpeval{\currCntrVal < \prevCntrVal}=0}
+      {
+        \TUBlnThSiTenNiFiLog{current counter value >= previous counter value}
+        \FPeval\cntrValsDiff{round(\currCntrVal - \prevCntrVal:2) }
+    
+        \TUBlnThSiTenNiFiLog{currDt:`\currDt` prevDt:`\prevDt`}
+    
+        \GerDtFmtToEngDtFmt{prevDtInEngFmt}{\prevDt}
+        \GerDtFmtToEngDtFmt{currDtInEngFmt}{\currDt}
+        \TUBlnThSiTenNiFiLog{Current,prev date In English format for chart tick:
+          '\getValViaNameUse{currDtInEngFmt}'
+          '\getValViaNameUse{prevDtInEngFmt}'
+          }
+        \TUBlnThSiTenNiFiLog{xtickdates defined: \xtickdates}
+        %%https://stackoverflow.com/questions/3126082/store-a-text-string-in-latex-and-then-add-other-text-to-it-concatenate
+        %%%edef= expandable def
+        \edef\xtickdates{\xtickdates,
+          \getValViaNameUse{currDtInEngFmt}
+          }%
+    
+        \TUBlnThSxTnNnFvGregCalDtDiffInD{\prevDt}{\currDt}
+    
+        \TUBlnThSiTenNiFiLog{\cnterValUnit diff: `\cntrValsDiff` time diff in d:
+        \theTUBlnThSxTnNnFvGregCalDtDiffInD %\newline
+         }
+        \ifthenelse{\fpeval{\cntrValsDiff = 0.0} =1 }
+        { \FPset\avgConsumptionUnitPerD{0.0} }
+        {
+          \FPeval\avgConsumptionUnitPerD{round(\cntrValsDiff/
+            \theTUBlnThSxTnNnFvGregCalDtDiffInD:2) }
+        }
+        \ifdef{\chartYTickNums}%% vertical(y) ticks are known _after_ 1st counter value
+          %because the difference between current and previous counter value is taken
+        {
+          \edef\chartYTickNums{\chartYTickNums, \avgConsumptionUnitPerD}%
+          \TUBlnThSiTenNiFiLog{new x tick dates: `\xtickdates`}
+      
+          \TUBlnThSiTenNiFiLog{Adding \getValViaNameUse{prevDtInEngFmt}
+            , \avgConsumptionUnitPerD as coordinate
+            }
+          %%For pgfplots chart type "const plot" and dates the previous date must be taken
+          %% with current average(counter value diff/number of days) consumption per day.
+          \edef\engDtFmtAndAvgCnsmptnPerD{
+            \engDtFmtAndAvgCnsmptnPerD(
+            \getValViaNameUse{prevDtInEngFmt}
+            ,
+            \avgConsumptionUnitPerD)
+          }
+        }
+        {
+         \edef\chartYTickNums{\avgConsumptionUnitPerD}
+      
+         \TUBlnThSiTenNiFiLog{Adding \getValViaNameUse{prevDtInEngFmt}
+           , \avgConsumptionUnitPerD as coordinate}
+         %%For pgfplots chart type "const plot" and dates the previous date must be taken
+         %% with current average(counter value diff/number of days) consumption per day.
+         \edef\engDtFmtAndAvgCnsmptnPerD{(\getValViaNameUse{prevDtInEngFmt}
+           , \avgConsumptionUnitPerD)}
+        }
+    
+        \ifthenelse{\fpeval{\avgConsumptionUnitPerD > \maxAvgConsumptionUnitPerD}=1}
+        {\FPset\maxAvgConsumptionUnitPerD{\avgConsumptionUnitPerD}}
+        {}
+      
+        \TUBlnThSiTenNiFiLog{\avgConsumptionUnitPerD \cnterValUnit/d}
+  
+      }
+      {}%%"else" branch
+    }
+    {%%else:first item
+      \TUBlnThSiTenNiFiLog{Setting previous values\newline}
+      \edef\prevCntrVal{\currCntrVal}
+      \edef\prevDtAndTm{\currDtAndTm}
+
+      \GerDtFmtToEngDtFmt{strtDtInEngFmt}{\currDt}
+  
+      \TUBlnThSiTenNiFiLog{xtickdates undefined %: `\xtickdates`
+       }
+      \edef\xtickdates{\getValViaNameUse{strtDtInEngFmt} }
+      \TUBlnThSiTenNiFiLog{xtickdates: \xtickdates}
+  
+      \TUBlnThSiTenNiFiLog{Current date In English format for chart min x value:
+        '\getValViaNameUse{strtDtInEngFmt}' }
+      \edef\prevDt{\currDt}
+    }
+    \TUBlnThSiTenNiFiLog{curr \cnterValUnit: `\currCntrVal` prev \cnterValUnit: `\prevCntrVal`}
+  
+    \FPset\prevCntrVal{\currCntrVal}
+    %%"\newcommnand" copies variable name instead of its value, so use edef
+    \edef\prevDt{\currDt}
+  % \TUBlnThSiTenNiFiLog{new prev date:\prevDt%\newline
+  %   }
+  }%%ends loop
+
+  \TUBlnThSiTenNiFiLog{tick dates on x axis: \xtickdates}
+  \TUBlnThSiTenNiFiLog{maxConsumptionUnitPerD: \maxAvgConsumptionUnitPerD}
+  \TUBlnThSiTenNiFiLog{chartYTickNums: \chartYTickNums}
+  \TUBlnThSiTenNiFiLog{English date and value pair: \engDtFmtAndAvgCnsmptnPerD}
+
+  \begin{tikzpicture}
+    \begin{axis}
+    [
+      title={\consumptionTyp}verbrauch über Zeit,
+      date coordinates in=x,
+      xmin=\minXdate,
+      xmax=\maxXdate,
+      ymin=0,
+      ymax=\maxAvgConsumptionUnitPerD,
+    %    data,%%sets ticks to the x-values of the first \addplot
+      %%https://tex.stackexchange.com/questions/475179/using-axis-xtick-from-variable
+      xtick/.expanded=\xtickdates,
+      %xticklabels from table={data.csv}{LabelColumn} % Optional: pull text labels from a CSV/table
+      ytick/.expanded=\chartYTickNums,
+      %%Google search engine Artificial Intelligence to prevent exponent numbers:
+       scaled y ticks=false,
+       yticklabel style={/pgf/number format/fixed, /pgf/number format/precision=2},
+      %%or \month/\year, 
+      xticklabel=\day.\month.\year,
+      xticklabel style=%{rotate=45, anchor=east},
+        {
+          yshift={-mod(\ticknum,2)*12pt}, % Shifts odd ticks down by 12pt
+          anchor=north,
+          font=\small,
+        },
+      % Draw a vertical tick line down to the shifted label (optional, aids readability)
+      %major tick length={mod(\ticknum,2)*12pt + 4pt},
+      %xlabel={Datum},
+      xlabel shift=6pt,
+      ylabel={\cnterValUnit/d},
+      grid=major,
+      width=%17cm,
+       \textwidth,
+      height=6.5cm
+    ]
+    %%https://www.google.com/search?q=can+pgfplots+coordinates+be+expanded+like+ytick&client=firefox-b-d&hs=a5Br&sca_esv=832ad713a2c8197c&sxsrf=AKL5yDgLOgxhg1bfK8wajVt-ke2A-hwrdw%3A1797436664026&udm=50&fbs=ACAhTvx0CAPB6TRWsNnItqaR7Zg8lBSAN6uWGqSsyW6Z7Mi3haWFssTayLcmUchxGwH9tfFZWFPoKKSSQVeDpmscqHKOlZtJzAKEMuE6WCzJzSNKvFYtLxkm12wpEmotf3iSZzDNB5_WELh6Ma5jVcdcLz099WLbJ8odTwvUB9olL5NdR3XZ4okZyYYl1in6dVoEL96w0OE1&aep=1&ntc=1&cs=0&sa=X&ved=2ahUKEwiq6fWupdiYAxXr1QIHHQH0NK0Q2J8OegQIEhAD&atvm=2&biw=1050&bih=1140&dpr=0.8&mstk=AUtExfB6HF-YNXUViJgTt4jEK9efsHwRtwgyxjrSKdR1UgHDtrNBehIRXVTlrMWvqlKx6ZqORsZmzXvEWh-hO2sIVFYRvACU4zUWzWQprbifB9PWJFYX04xM4u-6v7aXC3NiiSCS3AN2q3hQWApHUj9YE4BjMwEwNKEzX6qbjaEMV00HDupStUf8jp3nGK9x-i70KaYSOo6JXrIXuJM_JGPrZODp_ca3v_q_j_76CMyZxVkhRT4kiG7LcY9Abw&csuir=1&mtid=ULUia9SJM5qZi-gPr722mQk :
+      \edef\plotDef{\noexpand\addplot[
+    % 1. Connected Step Plot (holds Y constant until the next date)
+        const plot,%%=same line height until next value?
+        color=blue, 
+        very thick%,
+        ] coordinates {\engDtFmtAndAvgCnsmptnPerD};
+      }%%end edef definition
+      \plotDef
+    %\addplot[domain=0:5, samples=50, green, thick] coordinates {(2025-09-06, 0.01) (2025-10-20, 0.01)};
+    %\addlegendentry{S.Gebauer allein}
+    \end{axis}
+  \end{tikzpicture}
+
+  %%Undefine for the next call to this function.
+  \undef{\xtickdates}
+  \undef{\chartYTickNums}
+  \let\minXdate\undefined
+  \let\maxXdate\undefined
+}
